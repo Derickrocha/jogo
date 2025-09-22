@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fuja das Dívidas</title>
+<style>
+  body {
+    margin: 0;
+    background: #000000;
+    font-family: Arial, sans-serif;
+    color: #fff;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+  }
+  #gameContainer {
+    position: relative;
+    width: 800px;
+    height: 500px;
+    background: #15253a;
+    border: 3px solid #66e3a6;
+    border-radius: 10px;
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+    background: linear-gradient(to bottom, #102030, #08121f);
+  }
+  #score {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    font-size: 20px;
+  }
+  #message {
+    position: absolute;
+    bottom: 10px;
+    width: 100%;
+    text-align: center;
+    font-size: 18px;
+    color: #ffeb3b;
+    font-weight: bold;
+  }
+  #gameOver {
+    position: absolute;
+    top: 40%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 28px;
+    background: rgba(0,0,0,0.7);
+    padding: 15px 20px;
+    border-radius: 10px;
+    display: none;
+  }
+</style>
+</head>
+<body>
+<div id="gameContainer">
+  <canvas id="gameCanvas" width="800" height="500"></canvas>
+  <div id="score">💰 0</div>
+  <div id="message"></div>
+  <div id="gameOver">💀 GAME OVER<br><small>Você foi alcançado pela Dívida!</small></div>
+</div>
+
+<script>
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+const scoreEl = document.getElementById("score");
+const messageEl = document.getElementById("message");
+const gameOverEl = document.getElementById("gameOver");
+
+let player = { x: 400, y: 400, size: 30, color: "#66e3a6", speed: 5 };
+let debt = { x: 400, y: 0, size: 40, color: "#ff4d4d", speed: 1.5 };
+let items = [];
+let score = 0;
+let keys = {};
+let running = true;
+let lastMessageTime = 0;
+
+const messages = [
+  "Nunca gaste mais do que ganha.",
+  "Pague o cartão sempre em dia!",
+  "Monte uma reserva de emergência.",
+  "Investir é plantar hoje para colher amanhã.",
+  "Guardar um pouco todo mês faz diferença.",
+  "Dívida é inimiga da liberdade financeira."
+];
+
+window.addEventListener("keydown", e => keys[e.key] = true);
+window.addEventListener("keyup", e => keys[e.key] = false);
+
+function spawnItem(){
+  const good = Math.random() > 0.4;
+  let type;
+  if (good) {
+    type = Math.random() > 0.5 ? "coin" : (Math.random() > 0.5 ? "book" : "investment");
+  } else {
+    type = Math.random() > 0.5 ? "credit" : "loan";
+  }
+  items.push({
+    x: Math.random() * (canvas.width-25),
+    y: Math.random() * (canvas.height-25),
+    size: 25,
+    type
+  });
+}
+
+function drawPlayer(){
+  ctx.fillStyle = player.color;
+  ctx.fillRect(player.x, player.y, player.size, player.size);
+}
+
+function drawDebt(){
+  ctx.fillStyle = debt.color;
+  ctx.fillRect(debt.x, debt.y, debt.size, debt.size);
+}
+
+function drawItems(){
+  for (let item of items){
+    switch(item.type){
+      case "coin": ctx.fillStyle = "gold"; break;
+      case "book": ctx.fillStyle = "#4fc3f7"; break;
+      case "investment": ctx.fillStyle = "#8bc34a"; break;
+      case "credit": ctx.fillStyle = "#e91e63"; break;
+      case "loan": ctx.fillStyle = "#9c27b0"; break;
+    }
+    ctx.beginPath();
+    ctx.arc(item.x, item.y, item.size/2, 0, Math.PI*2);
+    ctx.fill();
+  }
+}
+
+function movePlayer(){
+  if (keys["ArrowLeft"] && player.x > 0) player.x -= player.speed;
+  if (keys["ArrowRight"] && player.x < canvas.width-player.size) player.x += player.speed;
+  if (keys["ArrowUp"] && player.y > 0) player.y -= player.speed;
+  if (keys["ArrowDown"] && player.y < canvas.height-player.size) player.y += player.speed;
+}
+
+function updateDebt(){
+  if (debt.y < player.y) debt.y += debt.speed;
+  if (debt.x < player.x) debt.x += debt.speed/2;
+  if (debt.x > player.x) debt.x -= debt.speed/2;
+}
+
+function checkCollision(a,b){
+  return a.x < b.x + b.size &&
+         a.x + a.size > b.x &&
+         a.y < b.y + b.size &&
+         a.y + a.size > b.y;
+}
+
+function gameOver(){
+  running = false;
+  gameOverEl.style.display = "block";
+}
+
+function loop(timestamp){
+  if (!running) return;
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+
+  movePlayer();
+  updateDebt();
+
+  drawPlayer();
+  drawDebt();
+  drawItems();
+
+  // itens
+  for (let i = items.length-1; i>=0; i--){
+    if (checkCollision(player, items[i])){
+      const it = items[i];
+      if (it.type === "coin"){ score += 10; }
+      else if (it.type === "book"){ player.speed += 0.5; }
+      else if (it.type === "investment"){ debt.speed -= 0.2; if (debt.speed<0.5) debt.speed=0.5; }
+      else if (it.type === "credit"){ debt.speed += 0.5; }
+      else if (it.type === "loan"){ player.speed = Math.max(2, player.speed-1); }
+      items.splice(i,1);
+    }
+  }
+
+  // colisão com dívida
+  if (checkCollision(player,debt)){
+    gameOver();
+  }
+
+  scoreEl.textContent = "💰 " + score;
+
+  // mensagens educacionais
+  if (timestamp - lastMessageTime > 6000){
+    const msg = messages[Math.floor(Math.random()*messages.length)];
+    messageEl.textContent = msg;
+    lastMessageTime = timestamp;
+  }
+
+  requestAnimationFrame(loop);
+}
+
+// início
+setInterval(spawnItem,2000);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
